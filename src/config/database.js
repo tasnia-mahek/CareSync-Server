@@ -20,6 +20,13 @@ export async function connectDatabase() {
     database
       .collection("doctor_profiles")
       .createIndex({ userId: 1 }, { unique: true }),
+    database.collection("doctor_profiles").createIndex({
+      status: 1,
+      verified: 1,
+      department: 1,
+      fee: 1,
+      location: 1,
+    }),
     database.collection("slots").createIndex({ doctorId: 1, date: 1 }),
     database
       .collection("appointments")

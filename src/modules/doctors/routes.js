@@ -1,6 +1,10 @@
 import { Router } from "express";
 import { verifyToken, requireRole } from "../../middleware/verifyToken.js";
 import {
+  getFeaturedDoctors,
+  searchDoctors,
+} from "./public-controller.js";
+import {
   createOwnProfile,
   getOwnProfile,
   updateOwnProfile,
@@ -8,9 +12,10 @@ import {
 
 const router = Router();
 
-router.use(verifyToken, requireRole("operator"));
-router.get("/me", getOwnProfile);
-router.post("/me", createOwnProfile);
-router.put("/me", updateOwnProfile);
+router.get("/", searchDoctors);
+router.get("/featured", getFeaturedDoctors);
+router.get("/me", verifyToken, requireRole("operator"), getOwnProfile);
+router.post("/me", verifyToken, requireRole("operator"), createOwnProfile);
+router.put("/me", verifyToken, requireRole("operator"), updateOwnProfile);
 
 export default router;
