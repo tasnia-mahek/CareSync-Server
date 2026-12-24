@@ -50,6 +50,13 @@ export async function connectDatabase() {
     database
       .collection("payments")
       .createIndex({ patientUserId: 1, createdAt: -1 }),
+    database.collection("payments").createIndex(
+      { transactionId: 1 },
+      {
+        unique: true,
+        partialFilterExpression: { transactionId: { $type: "string" } },
+      },
+    ),
     database
       .collection("prescriptions")
       .createIndex({ patientUserId: 1, createdAt: -1 }),
@@ -67,13 +74,13 @@ export function getDatabase() {
     throw new Error("The MongoDB connection has not been initialized.");
   }
 
-  export function getMongoClient() {
-    if (!mongoClient) {
-      throw new Error("The MongoDB connection has not been initialized.");
-    }
+  return database;
+}
 
-    return mongoClient;
+export function getMongoClient() {
+  if (!mongoClient) {
+    throw new Error("The MongoDB connection has not been initialized.");
   }
 
-  return database;
+  return mongoClient;
 }

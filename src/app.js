@@ -5,6 +5,7 @@ import doctorRoutes from "./modules/doctors/routes.js";
 import operatorRoutes from "./modules/operator/routes.js";
 import patientRoutes from "./modules/patient/routes.js";
 import profileRoutes from "./modules/profile/routes.js";
+import paymentRoutes from "./modules/payments/routes.js";
 
 const app = express();
 
@@ -12,8 +13,12 @@ const clientUrl = process.env.CLIENT_URL;
 
 app.use((request, response, next) => {
   const origin = request.get("origin");
+  const sslCommerzCallback =
+    /^\/api\/payments\/sslcommerz\/(success|fail|cancel|ipn)$/.test(
+      request.path,
+    );
 
-  if (!origin || (clientUrl && origin === clientUrl)) {
+  if (sslCommerzCallback || !origin || (clientUrl && origin === clientUrl)) {
     return next();
   }
 
@@ -34,6 +39,7 @@ app.use("/api/patient", patientRoutes);
 app.use("/api/operator", operatorRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/profile", profileRoutes);
+app.use("/api/payments", paymentRoutes);
 
 app.get("/api/health", (_request, response) => {
   response.status(200).json({

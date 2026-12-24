@@ -289,13 +289,18 @@ export async function listPayments(request, response) {
         "patientUserId",
         "doctorId",
         "appointmentId",
+        "bookingReference",
         "provider",
         "transactionId",
+        "bankTransactionId",
+        "validationId",
         "amount",
         "currency",
         "status",
+        "result",
         "createdAt",
         "updatedAt",
+        "paidAt",
       ];
       return Object.fromEntries([
         ["id", payment._id.toString()],

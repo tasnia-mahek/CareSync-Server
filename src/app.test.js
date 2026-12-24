@@ -44,3 +44,24 @@ test("CORS permits only the configured client origin", async () => {
   });
   assert.equal(deniedResponse.status, 403);
 });
+
+test("SSLCommerz callbacks accept the gateway origin and redirect to the client", async () => {
+  const callbackResponse = await fetch(
+    `${baseUrl}/api/payments/sslcommerz/fail`,
+    {
+      method: "POST",
+      headers: {
+        origin: "https://sandbox.sslcommerz.com",
+        "content-type": "application/x-www-form-urlencoded",
+      },
+      body: "tran_id=CS-TEST",
+      redirect: "manual",
+    },
+  );
+
+  assert.equal(callbackResponse.status, 303);
+  assert.equal(
+    callbackResponse.headers.get("location"),
+    "http://caresync-client.test/payment/fail",
+  );
+});

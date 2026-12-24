@@ -17,12 +17,17 @@ function serialize(document) {
 function serializePayment(payment) {
   const fields = [
     "appointmentId",
+    "bookingReference",
     "provider",
     "transactionId",
     "amount",
     "currency",
     "status",
+    "result",
     "createdAt",
+    "paidAt",
+    "bankTransactionId",
+    "validationId",
   ];
   return Object.fromEntries([
     ["id", payment._id.toString()],
@@ -83,6 +88,7 @@ export async function cancelOwnAppointment(request, response) {
           _id,
           patientUserId: request.auth.userId,
           status: "pending",
+          paymentStatus: { $nin: ["pending", "paid"] },
         },
         { session },
       );
@@ -93,14 +99,25 @@ export async function cancelOwnAppointment(request, response) {
           { session },
         );
         outcome = existing
-          ? { status: 409, error: "Only pending appointments can be cancelled." }
+          ? {
+              status: 409,
+              error:
+                ["pending", "paid"].includes(existing.paymentStatus)
+                  ? "Only unpaid appointments can be cancelled."
+                  : "Only pending appointments can be cancelled.",
+            }
           : { status: 404, error: "Appointment was not found." };
         return;
       }
 
       const now = new Date();
       await database.collection("appointments").updateOne(
-        { _id, patientUserId: request.auth.userId, status: "pending" },
+        {
+          _id,
+          patientUserId: request.auth.userId,
+          status: "pending",
+          paymentStatus: { $nin: ["pending", "paid"] },
+        },
         { $set: { status: "cancelled", updatedAt: now, cancelledAt: now } },
         { session },
       );
@@ -148,6 +165,31 @@ export async function cancelOwnAppointment(request, response) {
     return response.status(outcome.status).json({ error: outcome.error });
   }
   return response.json({ appointment: serialize(outcome.appointment) });
+}
+
+export async function getOwnAppointmentByReference(request, response) {
+  const bookingReference = request.params.reference;
+  if (!/^CS-[A-F\d]{20}$/i.test(bookingReference)) {
+    return response.status(400).json({ message: "Invalid booking reference." });
+  }
+
+  const appointment = await getDatabase()
+    .collection("appointments")
+    .findOne({
+      bookingReference: bookingReference.toUpperCase(),
+      patientUserId: request.auth.userId,
+    });
+
+  if (!appointment) {
+    return response.status(404).json({ message: "Appointment not found." });
+  }
+
+  return response.json({
+    bookingReference: appointment.bookingReference,
+    status: appointment.status,
+    paymentStatus: appointment.paymentStatus ?? "unpaid",
+    paidAt: appointment.paidAt ?? null,
+  });
 }
 
 export async function createAppointment(request, response) {
@@ -354,15 +396,22 @@ export async function downloadOwnReceipt(request, response) {
   if (!payment) {
     return response.status(404).json({ error: "Receipt was not found." });
   }
+  if (payment.status !== "paid") {
+    return response.status(409).json({
+      error: "A receipt is available only after payment is confirmed.",
+    });
+  }
 
   const contents = [
     "CareSync payment receipt",
     `Provider: ${payment.provider ?? "CareSync"}`,
     `Transaction: ${payment.transactionId ?? payment._id.toString()}`,
     `Appointment: ${payment.appointmentId ?? "N/A"}`,
+    `Booking reference: ${payment.bookingReference ?? "N/A"}`,
     `Amount: ${payment.currency ?? "BDT"} ${payment.amount ?? 0}`,
     `Status: ${payment.status ?? "unknown"}`,
     `Date: ${payment.createdAt?.toISOString?.() ?? "N/A"}`,
+    `Paid at: ${payment.paidAt?.toISOString?.() ?? "N/A"}`,
   ].join("\r\n");
 
   response.setHeader("Content-Type", "text/plain; charset=utf-8");

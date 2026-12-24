@@ -38,5 +38,12 @@ Admins review doctor profiles, manage verification badges and user roles, and
 view platform analytics and payment transactions under `/api/admin`. Dashboard
 records use the `appointments`, `slots`, `payments`, `prescriptions`,
 `consultation_notes`, and `feedback` MongoDB collections. Booking and checkout
-flows are not included. Run `npm test` for API policy and validation tests.
+flows are included. Patients create a booking and start an SSLCommerz Sandbox
+session with `POST /api/payments/sslcommerz/session`. Set `SSLCZ_STORE_ID`,
+`SSLCZ_STORE_PASSWORD`, and a publicly reachable `SERVER_PUBLIC_URL` in
+`.env`; the callback endpoints validate each success against SSLCommerz's
+validation API before setting the appointment to paid/confirmed. Sandbox
+callbacks cannot reach `localhost`, so use a public HTTPS deployment or tunnel
+when testing. Failed and cancelled payments remain unpaid and can be retried.
+Run `npm test` for API policy and payment validation tests.
 

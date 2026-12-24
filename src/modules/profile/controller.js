@@ -23,6 +23,9 @@ export async function getOwnProfile(request, response) {
         image: 1,
         bio: 1,
         phone: 1,
+        address: 1,
+        city: 1,
+        postcode: 1,
       },
     },
   );
@@ -39,6 +42,9 @@ export async function getOwnProfile(request, response) {
       image: user.image ?? "",
       bio: user.bio ?? "",
       phone: user.phone ?? "",
+      address: user.address ?? "",
+      city: user.city ?? "",
+      postcode: user.postcode ?? "",
     },
   });
 }
