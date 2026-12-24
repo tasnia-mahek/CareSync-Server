@@ -177,6 +177,102 @@ export async function getFeaturedDoctors(request, response) {
   return response.json(result);
 }
 
+export async function getPublicHomeMetrics(_request, response) {
+  const database = getDatabase();
+  const [verifiedDoctors, completedConsultations, feedbackSummary, testimonials] =
+    await Promise.all([
+      database
+        .collection("doctor_profiles")
+        .countDocuments({ status: "approved", verified: true }),
+      database.collection("appointments").countDocuments({ status: "completed" }),
+      database
+        .collection("feedback")
+        .aggregate([
+          { $match: { score: { $type: "number" } } },
+          {
+            $group: {
+              _id: null,
+              averageRating: { $avg: "$score" },
+              feedbackCount: { $sum: 1 },
+            },
+          },
+        ])
+        .toArray(),
+      database
+        .collection("feedback")
+        .find({
+          public: true,
+          approved: true,
+          comment: { $type: "string", $ne: "" },
+        })
+        .sort({ createdAt: -1 })
+        .limit(6)
+        .project({ comment: 1, displayName: 1, score: 1 })
+        .toArray(),
+    ]);
+
+  return response.json({
+    verifiedDoctors,
+    completedConsultations,
+    averageRating: feedbackSummary[0]?.averageRating ?? null,
+    feedbackCount: feedbackSummary[0]?.feedbackCount ?? 0,
+    testimonials: testimonials.map((testimonial) => ({
+      comment: testimonial.comment.slice(0, 800),
+      displayName:
+        typeof testimonial.displayName === "string" &&
+        testimonial.displayName.trim()
+          ? testimonial.displayName.trim().slice(0, 60)
+          : "CareSync patient",
+      score: testimonial.score,
+    })),
+  });
+}
+
+export async function getPublicClinics(_request, response) {
+  const clinics = await getDatabase()
+    .collection("doctor_profiles")
+    .aggregate([
+      {
+        $match: {
+          status: "approved",
+          verified: true,
+          clinic: { $type: "string", $ne: "" },
+        },
+      },
+      {
+        $group: {
+          _id: { clinic: "$clinic", location: "$location" },
+          doctorCount: { $sum: 1 },
+        },
+      },
+      { $sort: { "_id.clinic": 1, "_id.location": 1 } },
+      { $limit: 20 },
+      {
+        $project: {
+          _id: 0,
+          name: "$_id.clinic",
+          location: "$_id.location",
+          doctorCount: 1,
+        },
+      },
+    ])
+    .toArray();
+  return response.json({ clinics });
+}
+
+export async function getPublicDepartments(_request, response) {
+  const departments = await getDatabase()
+    .collection("doctor_profiles")
+    .aggregate([
+      { $match: { status: "approved", verified: true } },
+      { $group: { _id: "$department", specialistCount: { $sum: 1 } } },
+      { $sort: { _id: 1 } },
+      { $project: { _id: 0, name: "$_id", specialistCount: 1 } },
+    ])
+    .toArray();
+  return response.json({ departments });
+}
+
 function validDoctorId(value) {
   return /^[a-f\d]{24}$/i.test(value) ? new ObjectId(value) : null;
 }

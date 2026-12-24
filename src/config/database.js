@@ -50,6 +50,12 @@ export async function connectDatabase() {
     database
       .collection("payments")
       .createIndex({ patientUserId: 1, createdAt: -1 }),
+    database
+      .collection("support_tickets")
+      .createIndex({ ticketReference: 1 }, { unique: true }),
+    database
+      .collection("support_tickets")
+      .createIndex({ status: 1, createdAt: -1 }),
     database.collection("payments").createIndex(
       { transactionId: 1 },
       {

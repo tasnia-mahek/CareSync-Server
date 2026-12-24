@@ -65,3 +65,16 @@ test("SSLCommerz callbacks accept the gateway origin and redirect to the client"
     "http://caresync-client.test/payment/fail",
   );
 });
+
+test("support ticket validation rejects incomplete submissions", async () => {
+  const ticketResponse = await fetch(`${baseUrl}/api/contact/tickets`, {
+    method: "POST",
+    headers: {
+      origin: process.env.CLIENT_URL,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ email: "not-an-email" }),
+  });
+
+  assert.equal(ticketResponse.status, 400);
+});
