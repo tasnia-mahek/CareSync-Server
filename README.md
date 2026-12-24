@@ -26,6 +26,8 @@ provide owner-scoped dashboard data, pending appointment cancellation, and
 downloadable receipts and consultation notes under `/api/patient`. Operator
 APIs manage non-overlapping slots and appointments, issue prescriptions and
 consultation notes, and aggregate earnings and feedback under `/api/operator`.
+Authenticated account details are available at `/api/profile/me`; avatar
+uploads use `/api/profile/avatar` and require the private `IMGBB_API_KEY`.
 Admins review doctor profiles, manage verification badges and user roles, and
 view platform analytics and payment transactions under `/api/admin`. Dashboard
 records use the `appointments`, `slots`, `payments`, `prescriptions`,

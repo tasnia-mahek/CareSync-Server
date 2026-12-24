@@ -4,6 +4,7 @@ import adminRoutes from "./modules/admin/routes.js";
 import doctorRoutes from "./modules/doctors/routes.js";
 import operatorRoutes from "./modules/operator/routes.js";
 import patientRoutes from "./modules/patient/routes.js";
+import profileRoutes from "./modules/profile/routes.js";
 
 const app = express();
 
@@ -32,6 +33,7 @@ app.use("/api/doctors", doctorRoutes);
 app.use("/api/patient", patientRoutes);
 app.use("/api/operator", operatorRoutes);
 app.use("/api/admin", adminRoutes);
+app.use("/api/profile", profileRoutes);
 
 app.get("/api/health", (_request, response) => {
   response.status(200).json({
