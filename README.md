@@ -30,7 +30,10 @@ Authenticated account details are available at `/api/profile/me`; avatar
 uploads use `/api/profile/avatar` and require the private `IMGBB_API_KEY`.
 The public `GET /api/doctors` endpoint lists approved, verified profiles with
 `department`, `minFee`, `maxFee`, `location`, `sort`, `skip`, and `limit`
-filters; `GET /api/doctors/featured` returns top-rated profiles.
+filters; `GET /api/doctors/featured` returns top-rated profiles, and
+`GET /api/doctors/:id/slots` returns available future slots. Patients create
+appointments through `POST /api/patient/appointments`; the server reserves
+doctor/date intervals in a MongoDB transaction to prevent overlapping bookings.
 Admins review doctor profiles, manage verification badges and user roles, and
 view platform analytics and payment transactions under `/api/admin`. Dashboard
 records use the `appointments`, `slots`, `payments`, `prescriptions`,

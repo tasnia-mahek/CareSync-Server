@@ -4,6 +4,7 @@ import {
   cancelOwnAppointment,
   downloadOwnConsultationNote,
   downloadOwnReceipt,
+  createAppointment,
   getPatientDashboard,
 } from "./controller.js";
 
@@ -11,6 +12,7 @@ const router = Router();
 
 router.use(verifyToken, requireRole("patient"));
 router.get("/dashboard", getPatientDashboard);
+router.post("/appointments", createAppointment);
 router.patch("/appointments/:id/cancel", cancelOwnAppointment);
 router.get("/payments/:id/receipt", downloadOwnReceipt);
 router.get("/consultation-notes/:id/download", downloadOwnConsultationNote);

@@ -1,5 +1,9 @@
 import { ObjectId } from "mongodb";
-import { getDatabase } from "../../config/database.js";
+import { randomUUID } from "node:crypto";
+import { getDatabase, getMongoClient } from "../../config/database.js";
+import { isFutureDhakaSlot } from "../../utils/dhaka-time.js";
+
+class BookingConflict extends Error {}
 
 function parseId(value) {
   return /^[a-f\d]{24}$/i.test(value) ? new ObjectId(value) : null;
@@ -69,37 +73,273 @@ export async function cancelOwnAppointment(request, response) {
     return response.status(400).json({ error: "Appointment ID is invalid." });
   }
 
-  const now = new Date();
-  const result = await getDatabase()
-    .collection("appointments")
-    .updateOne(
-      {
-        _id,
-        patientUserId: request.auth.userId,
-        status: "pending",
-      },
-      { $set: { status: "cancelled", updatedAt: now, cancelledAt: now } },
-    );
+  const database = getDatabase();
+  const session = getMongoClient().startSession();
+  let outcome = null;
+  try {
+    await session.withTransaction(async () => {
+      const appointment = await database.collection("appointments").findOne(
+        {
+          _id,
+          patientUserId: request.auth.userId,
+          status: "pending",
+        },
+        { session },
+      );
 
-  if (!result.matchedCount) {
-    const appointment = await getDatabase()
-      .collection("appointments")
-      .findOne({ _id, patientUserId: request.auth.userId });
+      if (!appointment) {
+        const existing = await database.collection("appointments").findOne(
+          { _id, patientUserId: request.auth.userId },
+          { session },
+        );
+        outcome = existing
+          ? { status: 409, error: "Only pending appointments can be cancelled." }
+          : { status: 404, error: "Appointment was not found." };
+        return;
+      }
 
-    if (!appointment) {
-      return response.status(404).json({ error: "Appointment was not found." });
+      const now = new Date();
+      await database.collection("appointments").updateOne(
+        { _id, patientUserId: request.auth.userId, status: "pending" },
+        { $set: { status: "cancelled", updatedAt: now, cancelledAt: now } },
+        { session },
+      );
+      if (appointment.slotId && /^[a-f\d]{24}$/i.test(appointment.slotId)) {
+        await database.collection("slots").updateOne(
+          {
+            _id: new ObjectId(appointment.slotId),
+            doctorId: appointment.doctorId,
+            appointmentId: _id.toString(),
+          },
+          {
+            $set: { status: "available", updatedAt: now },
+            $unset: { appointmentId: "" },
+          },
+          { session },
+        );
+      }
+      await database.collection("schedule_locks").updateOne(
+        { doctorId: appointment.doctorId, date: appointment.date },
+        {
+          $pull: { intervals: { appointmentId: _id.toString() } },
+          $inc: { revision: 1 },
+        },
+        { session },
+      );
+      outcome = {
+        appointment: {
+          ...appointment,
+          status: "cancelled",
+          updatedAt: now,
+          cancelledAt: now,
+        },
+      };
+    });
+  } catch (error) {
+    if (error instanceof BookingConflict) {
+      return response.status(409).json({ error: error.message });
     }
-
-    return response
-      .status(409)
-      .json({ error: "Only pending appointments can be cancelled." });
+    throw error;
+  } finally {
+    await session.endSession();
   }
 
-  const appointment = await getDatabase()
-    .collection("appointments")
-    .findOne({ _id, patientUserId: request.auth.userId });
+  if (outcome?.error) {
+    return response.status(outcome.status).json({ error: outcome.error });
+  }
+  return response.json({ appointment: serialize(outcome.appointment) });
+}
 
-  return response.json({ appointment: serialize(appointment) });
+export async function createAppointment(request, response) {
+  const slotId = parseId(request.body?.slotId);
+  const symptoms = request.body?.symptoms;
+  if (
+    !slotId ||
+    typeof symptoms !== "string" ||
+    !symptoms.trim() ||
+    symptoms.length > 3000
+  ) {
+    return response.status(400).json({
+      error: "Select an available slot and describe symptoms in 3,000 characters or fewer.",
+    });
+  }
+
+  const patientId = parseId(request.auth.userId);
+  if (!patientId) {
+    return response.status(401).json({ error: "Patient session is invalid." });
+  }
+
+  const database = getDatabase();
+  const session = getMongoClient().startSession();
+  const appointmentId = new ObjectId();
+  const bookingReference = `CS-${randomUUID().replace(/-/g, "").slice(0, 20).toUpperCase()}`;
+  let appointment;
+
+  try {
+    await session.withTransaction(async () => {
+      const slot = await database.collection("slots").findOne(
+        { _id: slotId, status: { $nin: ["booked", "removed"] } },
+        { session },
+      );
+      if (!slot) {
+        throw new BookingConflict("This appointment slot is no longer available.");
+      }
+
+      const doctorObjectId = parseId(slot.doctorId);
+      if (!doctorObjectId) {
+        throw new BookingConflict("The selected doctor is not available.");
+      }
+      const doctor = await database.collection("doctor_profiles").findOne(
+        {
+          _id: doctorObjectId,
+          status: "approved",
+          verified: true,
+        },
+        { session },
+      );
+      if (!doctor) {
+        throw new BookingConflict("The selected doctor is not available.");
+      }
+      if (!isFutureDhakaSlot(slot.date, slot.startTime)) {
+        throw new BookingConflict("Choose a future appointment slot.");
+      }
+
+      const user = await database.collection("user").findOne(
+        { _id: patientId },
+        { projection: { name: 1, email: 1, phone: 1 }, session },
+      );
+      if (!user) {
+        throw new BookingConflict("Patient account was not found.");
+      }
+
+      const doctorId = doctorObjectId.toString();
+      const locks = database.collection("schedule_locks");
+      await locks.updateOne(
+        { doctorId, date: slot.date },
+        {
+          $setOnInsert: {
+            doctorId,
+            date: slot.date,
+            intervals: [],
+            revision: 0,
+          },
+        },
+        { upsert: true, session },
+      );
+      const lockResult = await locks.updateOne(
+        {
+          doctorId,
+          date: slot.date,
+          intervals: {
+            $not: {
+              $elemMatch: {
+                startTime: { $lt: slot.endTime },
+                endTime: { $gt: slot.startTime },
+              },
+            },
+          },
+        },
+        {
+          $push: {
+            intervals: {
+              appointmentId: appointmentId.toString(),
+              slotId: slotId.toString(),
+              startTime: slot.startTime,
+              endTime: slot.endTime,
+            },
+          },
+          $inc: { revision: 1 },
+        },
+        { session },
+      );
+      if (!lockResult.matchedCount) {
+        throw new BookingConflict(
+          "This doctor already has an appointment during that time.",
+        );
+      }
+      const existingAppointment = await database
+        .collection("appointments")
+        .findOne(
+          {
+            doctorId,
+            date: slot.date,
+            status: { $in: ["pending", "confirmed", "in_progress"] },
+            startTime: { $lt: slot.endTime },
+            endTime: { $gt: slot.startTime },
+          },
+          { session },
+        );
+      if (existingAppointment) {
+        throw new BookingConflict(
+          "This doctor already has an appointment during that time.",
+        );
+      }
+
+      const now = new Date();
+      const slotUpdate = await database.collection("slots").updateOne(
+        {
+          _id: slotId,
+          doctorId,
+          status: { $nin: ["booked", "removed"] },
+        },
+        {
+          $set: {
+            status: "booked",
+            appointmentId: appointmentId.toString(),
+            updatedAt: now,
+          },
+        },
+        { session },
+      );
+      if (!slotUpdate.matchedCount) {
+        throw new BookingConflict("This appointment slot is no longer available.");
+      }
+
+      appointment = {
+        _id: appointmentId,
+        bookingReference,
+        slotId: slotId.toString(),
+        patientUserId: request.auth.userId,
+        patientName: user.name,
+        patientEmail: user.email,
+        patientPhone: user.phone ?? "",
+        doctorId,
+        doctorName: doctor.operatorName || "CareSync doctor",
+        department: doctor.department,
+        clinic: doctor.clinic || "",
+        location: doctor.location,
+        date: slot.date,
+        startTime: slot.startTime,
+        endTime: slot.endTime,
+        fee: slot.fee,
+        mode: slot.mode,
+        symptoms: symptoms.trim(),
+        status: "pending",
+        paymentStatus: "unpaid",
+        attended: false,
+        createdAt: now,
+        updatedAt: now,
+      };
+      await database
+        .collection("appointments")
+        .insertOne(appointment, { session });
+    });
+  } catch (error) {
+    if (error instanceof BookingConflict || error?.code === 11000) {
+      return response.status(409).json({
+        error:
+          error.message ||
+          "This doctor already has an appointment during that time.",
+      });
+    }
+    throw error;
+  } finally {
+    await session.endSession();
+  }
+
+  return response.status(201).json({
+    appointment: serialize(appointment),
+  });
 }
 
 export async function downloadOwnReceipt(request, response) {

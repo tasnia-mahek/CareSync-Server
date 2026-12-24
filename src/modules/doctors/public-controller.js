@@ -1,4 +1,6 @@
 import { getDatabase } from "../../config/database.js";
+import { ObjectId } from "mongodb";
+import { isFutureDhakaSlot } from "../../utils/dhaka-time.js";
 
 const sortOptions = {
   rating: { averageRating: -1, reviewCount: -1, _id: 1 },
@@ -173,4 +175,116 @@ export async function getFeaturedDoctors(request, response) {
     return response.status(400).json({ error: result.error });
   }
   return response.json(result);
+}
+
+function validDoctorId(value) {
+  return /^[a-f\d]{24}$/i.test(value) ? new ObjectId(value) : null;
+}
+
+function serializeDoctor(profile) {
+  const fields = [
+    "operatorName",
+    "photoUrl",
+    "department",
+    "clinic",
+    "location",
+    "fee",
+    "experience",
+    "bio",
+    "verified",
+  ];
+  return Object.fromEntries([
+    ["id", profile._id.toString()],
+    ...fields
+      .filter((field) => profile[field] !== undefined)
+      .map((field) => [field, profile[field]]),
+  ]);
+}
+
+export async function getPublicDoctor(request, response) {
+  const _id = validDoctorId(request.params.id);
+  if (!_id) {
+    return response.status(404).json({ error: "Doctor was not found." });
+  }
+
+  const profile = await getDatabase()
+    .collection("doctor_profiles")
+    .findOne({ _id, status: "approved", verified: true });
+  if (!profile) {
+    return response.status(404).json({ error: "Doctor was not found." });
+  }
+
+  return response.json({ doctor: serializeDoctor(profile) });
+}
+
+export async function getPublicDoctorSlots(request, response) {
+  const _id = validDoctorId(request.params.id);
+  if (!_id) {
+    return response.status(404).json({ error: "Doctor was not found." });
+  }
+
+  const database = getDatabase();
+  const profile = await database
+    .collection("doctor_profiles")
+    .findOne({ _id, status: "approved", verified: true });
+  if (!profile) {
+    return response.status(404).json({ error: "Doctor was not found." });
+  }
+
+  const doctorId = _id.toString();
+  const today = new Date().toISOString().slice(0, 10);
+  const [slots, locks, appointments] = await Promise.all([
+    database
+      .collection("slots")
+      .find({
+        doctorId,
+        date: { $gte: today },
+        status: { $nin: ["booked", "removed"] },
+      })
+      .sort({ date: 1, startTime: 1 })
+      .toArray(),
+    database
+      .collection("schedule_locks")
+      .find({ doctorId, date: { $gte: today } })
+      .toArray(),
+    database
+      .collection("appointments")
+      .find({
+        doctorId,
+        date: { $gte: today },
+        status: { $in: ["pending", "confirmed", "in_progress"] },
+      })
+      .project({ date: 1, startTime: 1, endTime: 1 })
+      .toArray(),
+  ]);
+
+  const blockedIntervals = new Map();
+  for (const lock of locks) {
+    blockedIntervals.set(lock.date, [
+      ...(blockedIntervals.get(lock.date) ?? []),
+      ...(lock.intervals ?? []),
+    ]);
+  }
+  for (const appointment of appointments) {
+    blockedIntervals.set(appointment.date, [
+      ...(blockedIntervals.get(appointment.date) ?? []),
+      appointment,
+    ]);
+  }
+
+  const availableSlots = slots.filter((slot) => {
+    if (!isFutureDhakaSlot(slot.date, slot.startTime)) return false;
+    const conflicts = blockedIntervals.get(slot.date) ?? [];
+    return !conflicts.some(
+      (item) =>
+        item.startTime < slot.endTime && item.endTime > slot.startTime,
+    );
+  });
+
+  return response.json({
+    slots: availableSlots.map(({ _id: slotId, ...slot }) => ({
+      ...slot,
+      id: slotId.toString(),
+    })),
+  });
 }

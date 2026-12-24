@@ -107,6 +107,11 @@ export async function createSlot(request, response) {
     createdAt: now,
     updatedAt: now,
   };
+  await database.collection("schedule_locks").updateOne(
+    { doctorId, date: slot.date },
+    { $setOnInsert: { doctorId, date: slot.date, intervals: [], revision: 0 } },
+    { upsert: true },
+  );
   const result = await database.collection("slots").insertOne(document);
   return response.status(201).json({
     slot: serialize({ ...document, _id: result.insertedId }),
@@ -146,6 +151,11 @@ export async function updateSlot(request, response) {
     });
   }
 
+  await database.collection("schedule_locks").updateOne(
+    { doctorId, date: slot.date },
+    { $setOnInsert: { doctorId, date: slot.date, intervals: [], revision: 0 } },
+    { upsert: true },
+  );
   await database
     .collection("slots")
     .updateOne({ _id, doctorId }, { $set: { ...slot, updatedAt: new Date() } });

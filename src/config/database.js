@@ -27,6 +27,16 @@ export async function connectDatabase() {
       fee: 1,
       location: 1,
     }),
+    database
+      .collection("schedule_locks")
+      .createIndex({ doctorId: 1, date: 1 }, { unique: true }),
+    database.collection("appointments").createIndex(
+      { bookingReference: 1 },
+      {
+        unique: true,
+        partialFilterExpression: { bookingReference: { $type: "string" } },
+      },
+    ),
     database.collection("slots").createIndex({ doctorId: 1, date: 1 }),
     database
       .collection("appointments")
@@ -34,6 +44,9 @@ export async function connectDatabase() {
     database
       .collection("appointments")
       .createIndex({ doctorId: 1, startAt: 1 }),
+    database
+      .collection("appointments")
+      .createIndex({ doctorId: 1, date: 1, startTime: 1, status: 1 }),
     database
       .collection("payments")
       .createIndex({ patientUserId: 1, createdAt: -1 }),
@@ -52,6 +65,14 @@ export async function connectDatabase() {
 export function getDatabase() {
   if (!database) {
     throw new Error("The MongoDB connection has not been initialized.");
+  }
+
+  export function getMongoClient() {
+    if (!mongoClient) {
+      throw new Error("The MongoDB connection has not been initialized.");
+    }
+
+    return mongoClient;
   }
 
   return database;
