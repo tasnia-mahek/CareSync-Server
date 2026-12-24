@@ -1,0 +1,51 @@
+import { MongoClient } from "mongodb";
+
+let mongoClient;
+let database;
+
+export async function connectDatabase() {
+  if (database) {
+    return database;
+  }
+
+  const mongoUri = process.env.MONGODB_URI;
+  if (!mongoUri) {
+    throw new Error("MONGODB_URI must be configured in server/.env.");
+  }
+
+  mongoClient = new MongoClient(mongoUri);
+  await mongoClient.connect();
+  database = mongoClient.db();
+  await Promise.all([
+    database
+      .collection("doctor_profiles")
+      .createIndex({ userId: 1 }, { unique: true }),
+    database.collection("slots").createIndex({ doctorId: 1, date: 1 }),
+    database
+      .collection("appointments")
+      .createIndex({ patientUserId: 1, startAt: -1 }),
+    database
+      .collection("appointments")
+      .createIndex({ doctorId: 1, startAt: 1 }),
+    database
+      .collection("payments")
+      .createIndex({ patientUserId: 1, createdAt: -1 }),
+    database
+      .collection("prescriptions")
+      .createIndex({ patientUserId: 1, createdAt: -1 }),
+    database
+      .collection("consultation_notes")
+      .createIndex({ patientUserId: 1, createdAt: -1 }),
+    database.collection("feedback").createIndex({ doctorId: 1 }),
+  ]);
+
+  return database;
+}
+
+export function getDatabase() {
+  if (!database) {
+    throw new Error("The MongoDB connection has not been initialized.");
+  }
+
+  return database;
+}

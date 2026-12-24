@@ -1,5 +1,9 @@
 import cors from "cors";
 import express from "express";
+import adminRoutes from "./modules/admin/routes.js";
+import doctorRoutes from "./modules/doctors/routes.js";
+import operatorRoutes from "./modules/operator/routes.js";
+import patientRoutes from "./modules/patient/routes.js";
 
 const app = express();
 
@@ -24,12 +28,32 @@ app.use(
   }),
 );
 app.use(express.json());
+app.use("/api/doctors", doctorRoutes);
+app.use("/api/patient", patientRoutes);
+app.use("/api/operator", operatorRoutes);
+app.use("/api/admin", adminRoutes);
 
 app.get("/api/health", (_request, response) => {
   response.status(200).json({
     status: "ok",
     service: "caresync-server",
   });
+});
+
+app.use((error, _request, response, next) => {
+  if (response.headersSent) {
+    return next(error);
+  }
+
+  console.error("CareSync API request failed:", error);
+  const status =
+    Number.isInteger(error.status) && error.status >= 400 && error.status < 500
+      ? error.status
+      : 500;
+  const message =
+    status < 500 ? error.message : "An unexpected server error occurred.";
+
+  return response.status(status).json({ error: message });
 });
 
 export default app;

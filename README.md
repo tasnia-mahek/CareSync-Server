@@ -4,7 +4,7 @@ Express API foundation for the CareSync telehealth and specialist booking platfo
 
 ## Requirements
 
-- Node.js 20.9 or newer
+- Node.js 20.19 or newer
 - npm
 
 ## Local setup
@@ -21,5 +21,14 @@ The health endpoint returns the API status. CORS allows only `CLIENT_URL`.
 `src/middleware/verifyToken.js` verifies Better Auth JWTs through its JWKS
 endpoint; use `verifyToken` before `requireRole("patient")`,
 `requireRole("operator")`, or `requireRole("admin")` on protected routes.
-Run `npm test` for middleware and CORS tests.
+Operators manage their own doctor profile at `/api/doctors/me`. Patient APIs
+provide owner-scoped dashboard data, pending appointment cancellation, and
+downloadable receipts and consultation notes under `/api/patient`. Operator
+APIs manage non-overlapping slots and appointments, issue prescriptions and
+consultation notes, and aggregate earnings and feedback under `/api/operator`.
+Admins review doctor profiles, manage verification badges and user roles, and
+view platform analytics and payment transactions under `/api/admin`. Dashboard
+records use the `appointments`, `slots`, `payments`, `prescriptions`,
+`consultation_notes`, and `feedback` MongoDB collections. Booking and checkout
+flows are not included. Run `npm test` for API policy and validation tests.
 

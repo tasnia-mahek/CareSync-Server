@@ -71,6 +71,13 @@ export async function verifyToken(request, response, next) {
       role: payload.role,
       email: typeof payload.email === "string" ? payload.email : undefined,
       name: typeof payload.name === "string" ? payload.name : undefined,
+      doctorId:
+        typeof payload.doctorId === "string" ? payload.doctorId : undefined,
+      doctorName:
+        typeof payload.doctorName === "string"
+          ? payload.doctorName
+          : undefined,
+      clinic: typeof payload.clinic === "string" ? payload.clinic : undefined,
     };
 
     return next();
