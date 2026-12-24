@@ -78,3 +78,22 @@ test("support ticket validation rejects incomplete submissions", async () => {
 
   assert.equal(ticketResponse.status, 400);
 });
+
+test("AI emergency screening answers without model credentials", async () => {
+  const triageResponse = await fetch(`${baseUrl}/api/ai/triage`, {
+    method: "POST",
+    headers: {
+      origin: process.env.CLIENT_URL,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      question: "I have chest pain and difficulty breathing.",
+    }),
+  });
+  const result = await triageResponse.json();
+
+  assert.equal(triageResponse.status, 200);
+  assert.equal(result.urgency, "emergency");
+  assert.deepEqual(result.doctors, []);
+  assert.match(result.reply, /999/);
+});

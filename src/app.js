@@ -7,6 +7,7 @@ import patientRoutes from "./modules/patient/routes.js";
 import profileRoutes from "./modules/profile/routes.js";
 import paymentRoutes from "./modules/payments/routes.js";
 import contactRoutes from "./modules/contact/routes.js";
+import aiRoutes from "./modules/ai/routes.js";
 
 const app = express();
 
@@ -42,6 +43,7 @@ app.use("/api/admin", adminRoutes);
 app.use("/api/profile", profileRoutes);
 app.use("/api/payments", paymentRoutes);
 app.use("/api/contact", contactRoutes);
+app.use("/api/ai", aiRoutes);
 
 app.get("/api/health", (_request, response) => {
   response.status(200).json({
