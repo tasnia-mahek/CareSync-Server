@@ -11,8 +11,9 @@ Express API foundation for the CareSync telehealth and specialist booking platfo
 
 1. Copy `.env.example` to `.env`.
 2. Install dependencies with `npm install`.
-3. Set `CLIENT_URL`, `BETTER_AUTH_JWKS_URL`, `BETTER_AUTH_ISSUER`, and
-   `BETTER_AUTH_AUDIENCE` in `.env`.
+3. Set `MONGODB_URI` to the same `caresync_auth` database used by the client,
+   and configure `CLIENT_URL`, `BETTER_AUTH_JWKS_URL`, `BETTER_AUTH_ISSUER`,
+   and `BETTER_AUTH_AUDIENCE` in `.env`.
 4. Start the development server with `npm run dev`.
 5. Open `http://localhost:4000/api/health`.
 
