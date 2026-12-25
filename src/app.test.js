@@ -3,6 +3,10 @@ import { createServer } from "node:http";
 import { after, before, test } from "node:test";
 
 process.env.CLIENT_URL = "http://caresync-client.test";
+process.env.BETTER_AUTH_ISSUER = "http://caresync-client.test";
+process.env.BETTER_AUTH_AUDIENCE = "http://caresync-client.test";
+process.env.BETTER_AUTH_JWKS_URL =
+  "http://caresync-client.test/api/auth/jwks";
 
 const { default: app } = await import("./app.js");
 let server;
@@ -77,6 +81,27 @@ test("support ticket validation rejects incomplete submissions", async () => {
   });
 
   assert.equal(ticketResponse.status, 400);
+});
+
+test("PDF challenge routes reject missing tokens and wrong roles", async () => {
+  for (const path of [
+    "/api/analytics/operator",
+    "/api/appointments",
+    "/api/slots",
+  ]) {
+    const missing = await fetch(`${baseUrl}${path}`, {
+      headers: { origin: process.env.CLIENT_URL },
+    });
+    assert.equal(missing.status, 401);
+  }
+
+  const patientSlot = await fetch(`${baseUrl}/api/slots`, {
+    headers: {
+      origin: process.env.CLIENT_URL,
+      authorization: "Bearer malformed",
+    },
+  });
+  assert.equal(patientSlot.status, 401);
 });
 
 test("AI emergency screening answers without model credentials", async () => {

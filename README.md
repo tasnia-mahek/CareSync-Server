@@ -4,9 +4,11 @@ Express API for the CareSync telehealth and specialist-booking platform.
 
 ## Project status
 
-- Live URL: not deployed yet.
-- Test logins: none are published. Create a user locally or seed the admin
-  from a private `ADMIN_SEED_PASSWORD` in the client project.
+- Live URL: to be added after deployment
+- Test logins:
+  - Admin: `admin@caresync.com` / `Admin@1234`
+  - Doctor/Operator: `doctor@caresync.com` / `Doctor@1234`
+  - Patient: `patient@caresync.com` / `Patient@1234`
 
 ## Requirements and local setup
 

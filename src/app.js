@@ -8,6 +8,9 @@ import profileRoutes from "./modules/profile/routes.js";
 import paymentRoutes from "./modules/payments/routes.js";
 import contactRoutes from "./modules/contact/routes.js";
 import aiRoutes from "./modules/ai/routes.js";
+import appointmentRoutes from "./modules/appointments/routes.js";
+import slotRoutes from "./modules/slots/routes.js";
+import operatorAnalyticsRoutes from "./modules/analytics/operator-routes.js";
 
 const app = express();
 
@@ -44,6 +47,9 @@ app.use("/api/profile", profileRoutes);
 app.use("/api/payments", paymentRoutes);
 app.use("/api/contact", contactRoutes);
 app.use("/api/ai", aiRoutes);
+app.use("/api/appointments", appointmentRoutes);
+app.use("/api/slots", slotRoutes);
+app.use("/api/analytics/operator", operatorAnalyticsRoutes);
 
 app.get("/api/health", (_request, response) => {
   response.status(200).json({

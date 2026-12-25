@@ -383,10 +383,31 @@ export async function getAnalytics(request, response) {
       .next(),
   ]);
 
+  const monthlyPipeline = await database
+    .collection("appointments")
+    .aggregate([
+      { $match: { doctorId } },
+      {
+        $project: {
+          month: { $dateToString: { format: "%Y-%m", date: "$createdAt" } },
+        },
+      },
+      {
+        $group: {
+          _id: "$month",
+          appointmentVolume: { $sum: 1 },
+        },
+      },
+      { $sort: { _id: 1 } },
+      { $project: { _id: 0, month: "$_id", appointmentVolume: 1 } },
+    ])
+    .toArray();
+
   return response.json({
     totalAppointments: appointmentStats?.totalAppointments ?? 0,
     revenue: paymentStats?.revenue ?? 0,
     averageFeedback: feedbackStats?.averageScore ?? null,
     feedbackCount: feedbackStats?.feedbackCount ?? 0,
+    monthlyAppointments: monthlyPipeline,
   });
 }
