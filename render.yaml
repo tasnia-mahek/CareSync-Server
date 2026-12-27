@@ -20,11 +20,9 @@ services:
         sync: false
       - key: BETTER_AUTH_AUDIENCE
         sync: false
-      - key: SERVER_PUBLIC_URL
+      - key: STRIPE_SECRET_KEY
         sync: false
-      - key: SSLCZ_STORE_ID
-        sync: false
-      - key: SSLCZ_STORE_PASSWORD
+      - key: STRIPE_WEBHOOK_SECRET
         sync: false
       - key: GEMINI_API_KEY
         sync: false

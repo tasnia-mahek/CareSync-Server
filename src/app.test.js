@@ -1,14 +1,18 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { after, before, test } from "node:test";
+import Stripe from "stripe";
 
 process.env.CLIENT_URL = "http://caresync-client.test";
 process.env.BETTER_AUTH_ISSUER = "http://caresync-client.test";
 process.env.BETTER_AUTH_AUDIENCE = "http://caresync-client.test";
 process.env.BETTER_AUTH_JWKS_URL =
   "http://caresync-client.test/api/auth/jwks";
+process.env.STRIPE_SECRET_KEY = "sk_test_caresync_server_tests";
+process.env.STRIPE_WEBHOOK_SECRET = "whsec_caresync_server_tests";
 
 const { default: app } = await import("./app.js");
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
 let server;
 let baseUrl;
 
@@ -49,25 +53,42 @@ test("CORS permits only the configured client origin", async () => {
   assert.equal(deniedResponse.status, 403);
 });
 
-test("SSLCommerz callbacks accept the gateway origin and redirect to the client", async () => {
-  const callbackResponse = await fetch(
-    `${baseUrl}/api/payments/sslcommerz/fail`,
-    {
-      method: "POST",
-      headers: {
-        origin: "https://sandbox.sslcommerz.com",
-        "content-type": "application/x-www-form-urlencoded",
-      },
-      body: "tran_id=CS-TEST",
-      redirect: "manual",
-    },
-  );
+test("Stripe webhook verifies raw request signatures", async () => {
+  const payload = JSON.stringify({
+    id: "evt_caresync_test",
+    object: "event",
+    api_version: "2024-06-20",
+    created: 1,
+    data: { object: {} },
+    livemode: false,
+    pending_webhooks: 1,
+    request: { id: null, idempotency_key: null },
+    type: "customer.created",
+  });
+  const signature = stripe.webhooks.generateTestHeaderString({
+    payload,
+    secret: process.env.STRIPE_WEBHOOK_SECRET,
+  });
+  const headers = {
+    origin: "https://hooks.stripe.com",
+    "content-type": "application/json",
+    "stripe-signature": signature,
+  };
 
-  assert.equal(callbackResponse.status, 303);
-  assert.equal(
-    callbackResponse.headers.get("location"),
-    "http://caresync-client.test/payment/fail",
-  );
+  const validResponse = await fetch(`${baseUrl}/api/payments/stripe/webhook`, {
+    method: "POST",
+    headers,
+    body: payload,
+  });
+  assert.equal(validResponse.status, 200);
+  assert.deepEqual(await validResponse.json(), { received: true });
+
+  const invalidResponse = await fetch(`${baseUrl}/api/payments/stripe/webhook`, {
+    method: "POST",
+    headers: { ...headers, "stripe-signature": "invalid" },
+    body: payload,
+  });
+  assert.equal(invalidResponse.status, 400);
 });
 
 test("support ticket validation rejects incomplete submissions", async () => {

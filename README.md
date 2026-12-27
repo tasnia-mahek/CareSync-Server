@@ -40,17 +40,18 @@ Express API for the CareSync telehealth and specialist-booking platform.
 - `POST /api/ai/triage` calls Gemini 3.5 Flash-Lite from the server. Configure
   `GEMINI_API_KEY`; `GEMINI_MODEL` may override the default. Requests use
   `store: false`; the server does not log submitted symptom text.
-- Patients start SSLCommerz Sandbox checkout at
-  `POST /api/payments/sslcommerz/session`. Set `SSLCZ_STORE_ID`,
-  `SSLCZ_STORE_PASSWORD`, and a publicly reachable `SERVER_PUBLIC_URL`.
-  Browser callbacks and IPN validate the transaction ID, validation ID, BDT
-  amount, and currency with SSLCommerz before the appointment is confirmed.
-  Failure/cancel records remain unpaid and may be retried.
+- Patients start Stripe Checkout at `POST /api/payments/stripe/checkout-session`.
+  Set a Stripe test-mode `STRIPE_SECRET_KEY` in `server/.env`. Checkout uses BDT;
+  the success page retrieves and verifies the session and amount on Express
+  before confirming the appointment.
+- Configure `STRIPE_WEBHOOK_SECRET` for
+  `POST /api/payments/stripe/webhook` in deployed environments. Local testing
+  can verify a completed Checkout Session from the success page without a
+  webhook secret. Expired and failed payment events leave appointments unpaid.
 
-Only `CLIENT_URL` is allowed for browser CORS. Signed SSLCommerz callback
-routes are exempted from the browser-origin check and still validate the
-provider signature and transaction. Sandbox callbacks cannot reach
-`localhost`; use public HTTPS when testing checkout. Do not commit `.env`.
+Only `CLIENT_URL` is allowed for browser CORS. The Stripe webhook route is
+exempt from browser-origin checks and validates Stripe's request signature.
+Do not commit `.env`.
 
 Run `npm test` for JWT, API validation, booking-policy, and payment-validation
 tests.
@@ -59,9 +60,9 @@ tests.
 
 Use the Render blueprint in `render.yaml` (starter plan avoids free-service
 sleep-related gateway timeouts). Set the production MongoDB URI and exact
-Vercel origin in Render. Set the resulting Render public URL in
-`SERVER_PUBLIC_URL`; configure the same client origin for Better Auth issuer,
-audience, and JWKS URL.
+Vercel origin in Render. Configure Stripe credentials in Render environment settings. This integration
+accepts a test-mode key only. Configure the same client origin for Better Auth
+issuer, audience, and JWKS URL.
 
 The client must set `NEXT_PUBLIC_API_URL=https://<render-host>/api`. Vercel
 serves the Next.js routes directly; no API catch-all rewrite is required.
@@ -71,4 +72,5 @@ Health checks use `/api/health`.
 
 - [Google Gemini Interactions API](https://ai.google.dev/gemini-api/docs/interactions)
 - [Google Gemini models](https://ai.google.dev/gemini-api/docs/models)
-- [SSLCommerz developer portal](https://developer.sslcommerz.com/doc/v4/)
+- [Stripe Checkout](https://docs.stripe.com/checkout/quickstart)
+- [Stripe webhooks](https://docs.stripe.com/webhooks)

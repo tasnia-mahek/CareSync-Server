@@ -1,25 +1,23 @@
-import express, { Router } from "express";
+import { Router } from "express";
 import { verifyToken, requireRole } from "../../middleware/verifyToken.js";
 import {
-  createSslCommerzSession,
-  handleSslCommerzCancel,
-  handleSslCommerzFail,
-  handleSslCommerzIpn,
-  handleSslCommerzSuccess,
+  createStripeCheckoutSession,
+  verifyStripeCheckoutSession,
 } from "./controller.js";
 
 const router = Router();
-const callbackBody = express.urlencoded({ extended: false, limit: "32kb" });
 
 router.post(
-  "/sslcommerz/session",
+  "/stripe/checkout-session",
   verifyToken,
   requireRole("patient"),
-  createSslCommerzSession,
+  createStripeCheckoutSession,
 );
-router.post("/sslcommerz/success", callbackBody, handleSslCommerzSuccess);
-router.post("/sslcommerz/fail", callbackBody, handleSslCommerzFail);
-router.post("/sslcommerz/cancel", callbackBody, handleSslCommerzCancel);
-router.post("/sslcommerz/ipn", callbackBody, handleSslCommerzIpn);
+router.post(
+  "/stripe/verify-session",
+  verifyToken,
+  requireRole("patient"),
+  verifyStripeCheckoutSession,
+);
 
 export default router;

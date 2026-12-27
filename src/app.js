@@ -11,6 +11,7 @@ import aiRoutes from "./modules/ai/routes.js";
 import appointmentRoutes from "./modules/appointments/routes.js";
 import slotRoutes from "./modules/slots/routes.js";
 import operatorAnalyticsRoutes from "./modules/analytics/operator-routes.js";
+import { handleStripeWebhook } from "./modules/payments/controller.js";
 
 const app = express();
 
@@ -18,12 +19,9 @@ const clientUrl = process.env.CLIENT_URL;
 
 app.use((request, response, next) => {
   const origin = request.get("origin");
-  const sslCommerzCallback =
-    /^\/api\/payments\/sslcommerz\/(success|fail|cancel|ipn)$/.test(
-      request.path,
-    );
+  const stripeWebhook = request.path === "/api/payments/stripe/webhook";
 
-  if (sslCommerzCallback || !origin || (clientUrl && origin === clientUrl)) {
+  if (stripeWebhook || !origin || (clientUrl && origin === clientUrl)) {
     return next();
   }
 
@@ -37,6 +35,11 @@ app.use(
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"],
   }),
+);
+app.post(
+  "/api/payments/stripe/webhook",
+  express.raw({ type: "application/json" }),
+  handleStripeWebhook,
 );
 app.use(express.json());
 app.use("/api/doctors", doctorRoutes);
