@@ -67,30 +67,67 @@ export async function updateOwnProfile(request, response) {
   }
 
   const collection = getDatabase().collection("doctor_profiles");
+  const profileFields = Object.entries(validation.data);
+  const changedFields = profileFields.map(([field, value]) => ({
+    $ne: [
+      {
+        $ifNull: [
+          `$${field}`,
+          typeof value === "string" ? "" : null,
+        ],
+      },
+      { $literal: value },
+    ],
+  }));
+  changedFields.push(
+    {
+      $ne: [
+        { $ifNull: ["$operatorName", ""] },
+        { $literal: request.auth.name ?? "" },
+      ],
+    },
+    {
+      $ne: [
+        { $ifNull: ["$operatorEmail", ""] },
+        { $literal: request.auth.email ?? "" },
+      ],
+    },
+  );
+
   const result = await collection.updateOne(
     { userId: request.auth.userId },
     [
       {
         $set: {
           ...Object.fromEntries(
-            Object.entries(validation.data).map(([key, value]) => [
+            profileFields.map(([key, value]) => [
               key,
               { $literal: value },
             ]),
           ),
           operatorName: { $literal: request.auth.name ?? "" },
           operatorEmail: { $literal: request.auth.email ?? "" },
+          _profileChanged: { $or: changedFields },
+          updatedAt: new Date(),
+        },
+      },
+      {
+        $set: {
           status: {
             $cond: [
               { $eq: ["$status", "suspended"] },
               "suspended",
-              "pending",
+              {
+                $cond: ["$_profileChanged", "pending", "$status"],
+              },
             ],
           },
-          verified: false,
-          updatedAt: new Date(),
+          verified: {
+            $cond: ["$_profileChanged", false, "$verified"],
+          },
         },
       },
+      { $unset: "_profileChanged" },
     ],
   );
 
